@@ -73,7 +73,8 @@ def test_build_variants_and_results(coco, tmp_path):
     img_dir.mkdir()
     for i in coco["images"]:
         (img_dir / i["file_name"]).write_bytes(b"x")
-    assert link_images(m, img_dir, tmp_path / "clean", copy=True) == 10
+    assert link_images(m, img_dir, tmp_path / "clean", copy=True) == m["train_images"] + m["val_images"]
+    assert not (tmp_path / "clean" / "images" / "test").exists()
     assert len(list((tmp_path / "clean" / "images" / "val").iterdir())) == m["val_images"]
     # result comparison only uses provided files
     res = tmp_path / "results"

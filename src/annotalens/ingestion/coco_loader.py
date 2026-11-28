@@ -64,7 +64,7 @@ def store_from_coco(data: dict, *, dataset_name: str = "dataset", default_annota
         fp = None
         if image_root is not None and img.get("file_name"):
             cand = Path(image_root) / img["file_name"]
-            fp = str(cand) if cand.exists() else None
+            fp = str(cand.resolve()) if cand.is_file() else None
         img_rows.append({"image_id": int(img["id"]), "file_name": img.get("file_name", ""),
                          "width": img.get("width"), "height": img.get("height"), "file_path": fp})
     images = pd.DataFrame(img_rows)
@@ -148,7 +148,11 @@ def merge_stores(stores: list[AnnotationStore], dataset_name: str = "merged") ->
     """
     if not stores:
         raise ValueError("No stores to merge")
-    images = pd.concat([s.images for s in stores]).drop_duplicates("image_id", keep="first")
+    # Prefer the row that carries a resolved file path when the same image appears in several files.
+    images = pd.concat([s.images for s in stores], ignore_index=True)
+    images = (images.assign(_has_path=images["file_path"].notna())
+              .sort_values("_has_path", ascending=False, kind="stable")
+              .drop_duplicates("image_id", keep="first").drop(columns="_has_path").sort_values("image_id"))
     issues: list = []
     for s in stores:
         issues.extend(s.validation_issues)

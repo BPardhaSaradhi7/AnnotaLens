@@ -6,11 +6,11 @@ import pandas as pd
 import plotly.graph_objects as go
 import plotly.io as pio
 import streamlit as st
-from PIL import Image, ImageDraw
-
 from annotalens.config import AnalysisConfig
 from annotalens.data.schemas import AnnotationStore
+from annotalens.ingestion.image_resolver import image_record, resolve_image_paths
 from annotalens.pipeline import AnalysisResult, run_analysis
+from annotalens.visualization import render_image_annotations
 
 # Validated categorical palette (fixed slot order; colour follows the entity, never its rank).
 SERIES = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -53,6 +53,8 @@ def get_result() -> AnalysisResult | None:
 
 
 def set_store(store: AnnotationStore) -> None:
+    # Every load route (generate, upload, local folder) resolves image files the same way.
+    st.session_state["image_resolution"] = resolve_image_paths(store)
     st.session_state["store"] = store
     st.session_state.pop("result", None)
     st.session_state.pop("mode", None)
@@ -153,45 +155,24 @@ def download_csv(df: pd.DataFrame, name: str, label: str = "Download CSV") -> No
 
 
 # ----------------------------------------------------------------------------- image view
-def render_annotations(store: AnnotationStore, image_id: int, annotators: list[str],
-                       highlight_ids: set[int] | None = None, max_side: int = 900) -> Image.Image:
-    """Draw boxes of the chosen annotators on the image (or a blank canvas when no file exists)."""
-    img_row = store.images[store.images.image_id == image_id].iloc[0]
-    W, H = int(img_row.width), int(img_row.height)
-    path = img_row.file_path
-    if isinstance(path, str):
-        try:
-            canvas = Image.open(path).convert("RGB")
-        except OSError:
-            canvas = Image.new("RGB", (W, H), (236, 238, 241))
-    else:
-        canvas = Image.new("RGB", (W, H), (236, 238, 241))
-    draw = ImageDraw.Draw(canvas)
-    colors = annotator_colors(store)
-    ann = store.valid_annotations()
-    ann = ann[(ann.image_id == image_id) & ann.annotator_id.isin(annotators)]
-    lw = max(2, round(min(W, H) / 250))
-    for r in ann.itertuples(index=False):
-        c = colors.get(r.annotator_id, "#000000")
-        width = lw * 2 if highlight_ids and r.annotation_id in highlight_ids else lw
-        draw.rectangle([r.x, r.y, r.x + r.w, r.y + r.h], outline=c, width=width)
-        label = f"{r.category_name} ({r.annotator_id})"
-        tw = draw.textlength(label)
-        draw.rectangle([r.x, max(0, r.y - 13), r.x + tw + 4, max(13, r.y)], fill=c)
-        draw.text((r.x + 2, max(0, r.y - 13)), label, fill="white")
-    scale = min(1.0, max_side / max(W, H))
-    if scale < 1:
-        canvas = canvas.resize((int(W * scale), int(H * scale)))
-    return canvas
-
-
 def image_viewer(store: AnnotationStore, image_id: int, key: str, highlight_ids: set[int] | None = None) -> None:
     ids = store.annotator_ids
     chosen = st.multiselect("Annotators shown", ids, default=ids, key=f"{key}_ann")
     colors = annotator_colors(store)
     legend = " ".join(f'<span style="color:{colors[a]}">■</span> {a}' for a in chosen)
     st.markdown(legend, unsafe_allow_html=True)
-    no_file = not isinstance(store.images.loc[store.images.image_id == image_id, "file_path"].iloc[0], str)
-    st.image(render_annotations(store, image_id, chosen, highlight_ids),
-             caption=f"Image {image_id}" + (" (no image file – boxes drawn on blank canvas)" if no_file else ""),
-             use_container_width=True)
+    try:
+        res = render_image_annotations(store, int(image_id), chosen, colors, highlight_ids)
+    except KeyError as exc:
+        st.error(str(exc))
+        return
+    row = image_record(store, int(image_id))
+    if res.status != "ok":
+        searched = st.session_state.get("image_resolution")
+        dirs = ", ".join(searched.search_dirs) if searched and searched.search_dirs else "none found"
+        st.warning(f"{res.message} Searched: {dirs}. Simulated datasets have no image files by design.")
+    elif res.message:
+        st.info(res.message)
+    caption = f"image_id {image_id} · {row.file_name}"
+    caption += f" · {res.file_path}" if res.status == "ok" else " · IMAGE NOT AVAILABLE (placeholder)"
+    st.image(res.image, caption=caption, use_container_width=True)

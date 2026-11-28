@@ -13,7 +13,11 @@ Noise types
 ``insertion``     add ``round(rate × N)`` random boxes with random categories
 
 Rates ``r`` select ``round(r × N)`` annotations without replacement (exact counts).
+Selection is *nested*: with the same seed, the changes at a lower rate are an exact subset
+(same annotations, same magnitudes) of the changes at a higher rate, so dose-response
+comparisons are not confounded by re-drawing which objects are corrupted.
 Corrupted annotations are tagged ``source_type='corrupted'`` and carry a ``noise`` record.
+This is a controlled simulation of label noise, not a model of real human annotators.
 """
 
 from __future__ import annotations
@@ -58,7 +62,10 @@ def apply_noise(coco: dict, spec: NoiseSpec, confusion_map: dict[int, list[int]]
     n = len(anns)
     k = int(round(spec.rate * n))
     log: list[dict] = []
-    chosen = rng.choice(n, size=min(k, n), replace=False) if n and spec.noise_type != "insertion" else []
+    # Nested design: one seeded permutation, first k entries. For a fixed seed the changes at
+    # rate r1 are an exact subset (same annotations, same magnitudes) of those at r2 > r1.
+    order = rng.permutation(n) if n else np.array([], dtype=int)
+    chosen = order[:min(k, n)] if spec.noise_type != "insertion" else []
 
     if spec.noise_type == "omission":
         drop_ids = {anns[i]["id"] for i in chosen}

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import io
 import json
+import shutil
 import zipfile
 from pathlib import Path
 
@@ -70,13 +71,22 @@ def render() -> None:
         up = st.file_uploader("Results ZIP", type="zip")
         root = EXPERIMENTS_DIR / "results"
         if up is not None:
-            root = Path(st.session_state.setdefault("_res_tmp", str(EXPERIMENTS_DIR / "uploaded_results")))
-            root.mkdir(parents=True, exist_ok=True)
-            with zipfile.ZipFile(io.BytesIO(up.getvalue())) as zf:
-                for m in zf.namelist():
-                    if m.endswith((".json", ".csv")) and ".." not in m:
-                        (root / m).parent.mkdir(parents=True, exist_ok=True)
-                        (root / m).write_bytes(zf.read(m))
+            root = EXPERIMENTS_DIR / "uploaded_results"
+            if st.session_state.get("_res_upload_id") != up.file_id:
+                # A new upload replaces the previous one – never merge results from different ZIPs.
+                shutil.rmtree(root, ignore_errors=True)
+                root.mkdir(parents=True, exist_ok=True)
+                with zipfile.ZipFile(io.BytesIO(up.getvalue())) as zf:
+                    for m in zf.namelist():
+                        if m.endswith((".json", ".csv")) and ".." not in m and not m.startswith("/"):
+                            (root / m).parent.mkdir(parents=True, exist_ok=True)
+                            (root / m).write_bytes(zf.read(m))
+                st.session_state["_res_upload_id"] = up.file_id
+        status_file = next(iter(sorted(root.rglob("experiment_status.json"))), None) if root.exists() else None
+        if status_file:
+            stt = json.loads(status_file.read_text(encoding="utf-8"))
+            st.caption(f"Experiment status: {stt.get('status_counts')} of {stt.get('design_runs')} designed runs · "
+                       f"config {stt.get('config_hash')} · {stt.get('nature', '')}")
         results = load_results(root)
         if results.empty:
             st.info("No experiment results found yet. Results appear here only after real GPU runs.")
@@ -86,6 +96,13 @@ def render() -> None:
             st.warning("Results found but no 'clean' baseline run; cannot compute changes.")
             ui.table(results)
             return
+        split = set(cmp["metrics_split"]) if "metrics_split" in cmp else {"unspecified"}
+        if split == {"test"}:
+            st.caption("Primary metrics: **held-out clean test set** (never used for training or model selection). "
+                       "`val_*` columns are training-time validation metrics, shown for monitoring only.")
+        else:
+            st.warning(f"Primary metrics come from: {', '.join(sorted(map(str, split)))} – not a held-out test set. "
+                       "Treat these results as preliminary.")
         metric = st.radio("Metric", METRICS, horizontal=True, index=2)
         noisy = cmp[cmp.variant != "clean"]
         fig = px.line(noisy, x="rate", y=metric, color="noise_type", markers=True)

@@ -93,6 +93,7 @@ def main() -> int:
                               source=COCO_ANNOTATIONS_URL, image_root=SUBSET_DIR / "images")
             store.info.license = COCO_LICENSE_NOTE
             m = build_manifest(store, files=[SUBSET_JSON], extra={"license": COCO_LICENSE_NOTE,
+                                                                   "image_root": "data/processed/coco_subset/images",
                                                                    "selection_seed": args.seed})
             print(f"Manifest: {write_manifest(m, MANIFEST_DIR / 'coco_subset.manifest.json')}")
         return 0

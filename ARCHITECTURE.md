@@ -20,8 +20,8 @@ OBJECT TABLE  (one row per matched / missing / extra object, per comparison pair
         ▼
 pipeline.run_analysis → AnalysisResult ──► reporting (report, Markdown, ZIP) ──► dashboard pages
 
-O5 (separate): experiments.noise_generator → experiment_config.build_variants → Kaggle notebook (YOLO)
-              → results_summary.json → experiments.result_comparison → dashboard
+O5 (separate): experiment_config.build_variants (train/val/test split, held-out test_clean) → runner.execute_plan(train_fn from Kaggle
+              notebook, YOLOv8n) → runs/*/results_summary.json → runner.consolidate → dashboard Results
               experiments.noise_audit measures noisy variants with the O2 engine (CPU).
 ```
 
@@ -56,9 +56,15 @@ O5 (separate): experiments.noise_generator → experiment_config.build_variants 
 | `metrics/*` | IoU, agreement summaries, localization, classification |
 | `diagnostics/*` | findings, profiles, ambiguity, review priority |
 | `drift/*` | periods, early/late tests, difficulty-aware adjustment, OpenCV edge density |
-| `experiments/*` | noise generation, variants/YOLO export, noise audit, result comparison |
+| `experiments/noise_generator.py` | seeded, nested noise; COCO → YOLO labels |
+| `experiments/experiment_config.py` | `ExperimentConfig`, three-way stratified split, run selection, variant + held-out `test_clean` materialisation, integrity assertions |
+| `experiments/runner.py` | resumable/failure-tolerant run loop (Ultralytics injected), session import, consolidation |
+| `experiments/result_comparison.py` | results import contract, baseline comparison with direction labels |
+| `experiments/noise_audit.py` | CPU audit of noise via the O2 engine |
+| `ingestion/image_resolver.py`, `visualization.py` | image-ID → file resolution; box rendering with per-axis scaling |
 | `reporting/*` | structured diagnostic report, Markdown, ZIP export |
 | `pipeline.py` | orchestration → `AnalysisResult` |
 | `dashboard/components.py`, `dashboard/pages/*` | Streamlit UI only |
 | `app.py` | Streamlit entry with `st.navigation` |
-| `scripts/` | dataset preparation, synthetic generation, notebook builder |
+| `scripts/` | dataset preparation, synthetic generation, notebook builder, Kaggle packaging |
+| `docs/EXPERIMENT_O5.md` | O5 design, Kaggle procedure, outputs, estimates |
