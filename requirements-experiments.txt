@@ -1,0 +1,2 @@
+# Installed only on Kaggle / Google Colab GPU runtimes for O5 model-impact experiments.
+ultralytics==8.3.40

@@ -1,0 +1,37 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+build/
+dist/
+
+# Secrets
+.env
+*.key
+kaggle.json
+
+# Data (keep folder skeleton only)
+data/raw/*
+data/processed/*
+data/synthetic/*
+data/manifests/*
+!data/**/.gitkeep
+
+# Experiment outputs, models, reports
+experiments/*
+!experiments/.gitkeep
+reports/*
+!reports/.gitkeep
+runs/
+*.pt
+*.onnx
+*.zip
+
+# OS / editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
